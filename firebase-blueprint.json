@@ -1,0 +1,295 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile for sellers and buyers on Khamar Hat.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching document ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User full name.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "User email address.",
+          "maxLength": 160
+        },
+        "farmName": {
+          "type": "string",
+          "description": "Optional farm or business name.",
+          "maxLength": 100
+        },
+        "phone": {
+          "type": "string",
+          "description": "Private contact phone number.",
+          "maxLength": 20,
+          "pattern": "^[0-9+\\-\\s]*$"
+        },
+        "division": {
+          "type": "string",
+          "description": "Bangladesh division.",
+          "maxLength": 40
+        },
+        "district": {
+          "type": "string",
+          "description": "Bangladesh district.",
+          "maxLength": 60
+        },
+        "upazila": {
+          "type": "string",
+          "description": "Bangladesh upazila or thana.",
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": ["uid", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "Listing": {
+      "title": "Listing",
+      "description": "Public livestock or poultry advertisement posted on Khamar Hat.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the seller who owns this listing.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sellerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "farmName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "sellerPhone": {
+          "type": "string",
+          "description": "Public ad phone number provided by the seller.",
+          "minLength": 7,
+          "maxLength": 20,
+          "pattern": "^[0-9+\\-\\s]{7,20}$"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["cow", "goat", "duck", "chicken", "pigeon", "quail"]
+        },
+        "breed": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "quantity": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string",
+          "enum": ["piece", "pair", "head"]
+        },
+        "avgWeightKg": {
+          "type": "number"
+        },
+        "totalWeightKg": {
+          "type": "number"
+        },
+        "ageText": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "priceType": {
+          "type": "string",
+          "enum": ["per_kg", "per_piece", "per_pair", "total", "negotiable"]
+        },
+        "priceAmount": {
+          "type": "number"
+        },
+        "purpose": {
+          "type": "string",
+          "enum": ["sale", "qurbani", "dairy", "breeding", "meat", "egg", "fancy"]
+        },
+        "division": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "district": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "upazila": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "images": {
+          "type": "array",
+          "description": "Up to 4 compressed data URLs or bundled image paths."
+        },
+        "vaccinated": {
+          "type": "boolean"
+        },
+        "deliveryAvailable": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "sold", "paused"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "sellerName",
+        "sellerPhone",
+        "category",
+        "breed",
+        "title",
+        "quantity",
+        "unit",
+        "avgWeightKg",
+        "totalWeightKg",
+        "priceType",
+        "priceAmount",
+        "purpose",
+        "division",
+        "district",
+        "upazila",
+        "images",
+        "vaccinated",
+        "deliveryAvailable",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Favorite": {
+      "title": "Favorite",
+      "description": "Saved listing bookmark belonging to a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "listingId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "listingId", "createdAt"]
+    },
+    "Inquiry": {
+      "title": "Inquiry",
+      "description": "Direct price offer or question sent by a buyer to a listing seller.",
+      "type": "object",
+      "properties": {
+        "listingId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "listingOwnerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "senderPhone": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^[0-9+\\-\\s]*$"
+        },
+        "offerPrice": {
+          "type": "number"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "listingId",
+        "listingOwnerId",
+        "senderId",
+        "senderName",
+        "offerPrice",
+        "message",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private profile document accessible only by the authenticated owner or admin."
+    },
+    "/users/{userId}/favorites/{listingId}": {
+      "schema": { "$ref": "#/entities/Favorite" },
+      "description": "User saved/bookmarked listing references."
+    },
+    "/listings/{listingId}": {
+      "schema": { "$ref": "#/entities/Listing" },
+      "description": "Marketplace listings for cattle, goats, ducks, chickens, pigeons, and quails."
+    },
+    "/listings/{listingId}/inquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/Inquiry" },
+      "description": "Buyer offers and messages scoped to sender and listing owner."
+    }
+  }
+}

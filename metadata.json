@@ -1,0 +1,6 @@
+{
+  "name": "Khamar Hat - খামার হাট",
+  "description": "বাংলাদেশের বিশ্বস্ত অনলাইন পশু ও পোল্ট্রি মার্কেটপ্লেস — গরু, ছাগল, হাঁস, মুরগি, কবুতর ও কোয়েল পাখির সব জাতসহ সরাসরি কেনাবেচার আধুনিক প্ল্যাটফর্ম।",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

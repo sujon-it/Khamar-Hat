@@ -1,0 +1,279 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared Security Primitives ----
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    // Only users who have a registered account profile document can post or transact
+    function hasRegisteredAccount() {
+      return isVerifiedUser() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'italpho.sujon@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // Allow only safe image data URLs (jpeg/png/webp) or local bundled asset paths
+    function isSafeImageUrl(url) {
+      return url is string
+        && url.size() >= 1
+        && url.size() <= 350000
+        && (
+          url.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$') ||
+          url.matches('^/src/assets/images/[A-Za-z0-9_\\-]+\\.(jpg|jpeg|png|webp)$')
+        );
+    }
+
+    // ---- Validation Blueprints (Anti-Update-Gap) ----
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'farmName', 'phone',
+          'division', 'district', 'upazila', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && isValidId(data.uid) && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.email == request.auth.token.email
+        && isOptionalString(data, 'farmName', 100)
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 20 && data.phone.matches('^[0-9+\\-\\s]*$')))
+        && isOptionalString(data, 'division', 40)
+        && isOptionalString(data, 'district', 60)
+        && isOptionalString(data, 'upazila', 80)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidListing(data) {
+      return data.keys().hasAll([
+          'ownerId', 'sellerName', 'sellerPhone', 'category', 'breed', 'title',
+          'quantity', 'unit', 'avgWeightKg', 'totalWeightKg', 'priceType',
+          'priceAmount', 'purpose', 'division', 'district', 'upazila',
+          'images', 'vaccinated', 'deliveryAvailable', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'sellerName', 'farmName', 'sellerPhone', 'category', 'breed', 'title',
+          'description', 'quantity', 'unit', 'avgWeightKg', 'totalWeightKg', 'ageText',
+          'priceType', 'priceAmount', 'purpose', 'division', 'district', 'upazila',
+          'images', 'vaccinated', 'deliveryAvailable', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.sellerName is string && data.sellerName.size() >= 1 && data.sellerName.size() <= 80
+        && isOptionalString(data, 'farmName', 100)
+        && data.sellerPhone is string && data.sellerPhone.size() >= 7 && data.sellerPhone.size() <= 20
+        && data.sellerPhone.matches('^[0-9+\\-\\s]{7,20}$')
+        && data.category in ['cow', 'goat', 'duck', 'chicken', 'pigeon', 'quail']
+        && data.breed is string && data.breed.size() >= 1 && data.breed.size() <= 80
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 120
+        && isOptionalString(data, 'description', 1500)
+        && data.quantity is number && data.quantity >= 1 && data.quantity <= 1000000
+        && data.unit in ['piece', 'pair', 'head']
+        && data.avgWeightKg is number && data.avgWeightKg >= 0 && data.avgWeightKg <= 5000
+        && data.totalWeightKg is number && data.totalWeightKg >= 0 && data.totalWeightKg <= 50000000
+        && data.totalWeightKg <= (data.avgWeightKg * data.quantity) + 1
+        && isOptionalString(data, 'ageText', 60)
+        && data.priceType in ['per_kg', 'per_piece', 'per_pair', 'total', 'negotiable']
+        && data.priceAmount is number && data.priceAmount >= 0 && data.priceAmount <= 500000000
+        && (
+          (data.priceType == 'negotiable' && data.priceAmount == 0) ||
+          (data.priceType != 'negotiable' && data.priceAmount >= 1)
+        )
+        && data.purpose in ['sale', 'qurbani', 'dairy', 'breeding', 'meat', 'egg', 'fancy']
+        && data.division is string && data.division.size() >= 1 && data.division.size() <= 40
+        && data.district is string && data.district.size() >= 1 && data.district.size() <= 60
+        && data.upazila is string && data.upazila.size() >= 1 && data.upazila.size() <= 80
+        // Total array guarding across all 4 allowed image slots
+        && data.images is list && data.images.size() >= 1 && data.images.size() <= 4
+        && isSafeImageUrl(data.images[0])
+        && (data.images.size() < 2 || isSafeImageUrl(data.images[1]))
+        && (data.images.size() < 3 || isSafeImageUrl(data.images[2]))
+        && (data.images.size() < 4 || isSafeImageUrl(data.images[3]))
+        && data.vaccinated is bool
+        && data.deliveryAvailable is bool
+        && data.status in ['active', 'sold', 'paused']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFavorite(data) {
+      return data.keys().hasAll(['ownerId', 'listingId', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'listingId', 'createdAt'])
+        && data.ownerId is string && data.ownerId == request.auth.uid
+        && data.listingId is string && isValidId(data.listingId)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidInquiry(data) {
+      return data.keys().hasAll([
+          'listingId', 'listingOwnerId', 'senderId', 'senderName',
+          'offerPrice', 'message', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'listingId', 'listingOwnerId', 'senderId', 'senderName',
+          'senderPhone', 'offerPrice', 'message', 'createdAt'
+        ])
+        && data.listingId is string && isValidId(data.listingId)
+        && data.listingOwnerId is string && isValidId(data.listingOwnerId)
+        && data.senderId is string && data.senderId == request.auth.uid
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80
+        && (!('senderPhone' in data) || (data.senderPhone is string && data.senderPhone.size() <= 20 && data.senderPhone.matches('^[0-9+\\-\\s]*$')))
+        && data.offerPrice is number && data.offerPrice >= 0 && data.offerPrice <= 500000000
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 500
+        && data.createdAt is timestamp;
+    }
+
+    // ---- Users (Private Profile PII Isolation) ----
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && (request.auth.uid == userId || isAdmin())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'farmName', 'phone', 'division', 'district', 'upazila', 'updatedAt'
+        ]);
+      allow delete: if false;
+
+      // Saved / Favorite Listings
+      match /favorites/{listingId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(listingId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId && resource.data.ownerId == request.auth.uid;
+        allow create: if hasRegisteredAccount()
+          && isValidId(userId) && isValidId(listingId)
+          && request.auth.uid == userId
+          && isValidFavorite(incoming())
+          && incoming().listingId == listingId
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if hasRegisteredAccount()
+          && isValidId(userId) && isValidId(listingId)
+          && request.auth.uid == userId;
+      }
+    }
+
+    // ---- Public Marketplace Listings ----
+    match /listings/{listingId} {
+      allow get: if isValidId(listingId) && (
+        existing().status == 'active' ||
+        (isSignedIn() && existing().ownerId == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if resource.data.status == 'active'
+        || (isSignedIn() && resource.data.ownerId == request.auth.uid)
+        || isAdmin();
+      // Only registered, verified accounts may publish listings
+      allow create: if hasRegisteredAccount()
+        && isValidId(listingId)
+        && isValidListing(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if hasRegisteredAccount()
+        && isValidId(listingId)
+        && isValidListing(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().category == existing().category
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid &&
+            existing().status != 'sold' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'sellerName', 'farmName', 'sellerPhone', 'breed', 'title', 'description',
+              'quantity', 'unit', 'avgWeightKg', 'totalWeightKg', 'ageText',
+              'priceType', 'priceAmount', 'purpose', 'division', 'district', 'upazila',
+              'images', 'vaccinated', 'deliveryAvailable', 'status', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if hasRegisteredAccount()
+        && isValidId(listingId)
+        && (existing().ownerId == request.auth.uid || isAdmin());
+
+      // Buyer Inquiries / Price Offers (Scoped to sender & listing owner)
+      match /inquiries/{inquiryId} {
+        allow get: if isSignedIn() && isValidId(listingId) && isValidId(inquiryId) && (
+          existing().senderId == request.auth.uid ||
+          existing().listingOwnerId == request.auth.uid ||
+          isAdmin()
+        );
+        allow list: if isSignedIn() && (
+          resource.data.senderId == request.auth.uid ||
+          resource.data.listingOwnerId == request.auth.uid ||
+          isAdmin()
+        );
+        allow create: if hasRegisteredAccount()
+          && isValidId(listingId) && isValidId(inquiryId)
+          && isValidInquiry(incoming())
+          && incoming().listingId == listingId
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/listings/$(listingId))
+          && get(/databases/$(database)/documents/listings/$(listingId)).data.status == 'active'
+          && get(/databases/$(database)/documents/listings/$(listingId)).data.ownerId != request.auth.uid
+          && incoming().listingOwnerId == get(/databases/$(database)/documents/listings/$(listingId)).data.ownerId;
+        allow update: if false;
+        allow delete: if hasRegisteredAccount()
+          && isValidId(listingId) && isValidId(inquiryId)
+          && (existing().senderId == request.auth.uid || isAdmin());
+      }
+    }
+
+    // ---- Admins collection (read-only lookup via rules) ----
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+
+    // ---- Connectivity probe doc ----
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+  }
+}
